@@ -1,6 +1,7 @@
 """Dancing Lights: four Polish carols set as four national dances. Renders the soundtrack and the cue sheet.
 
-    SSO=".../Sonatina Symphonic Orchestra" python show.py <out dir>
+    SSO=".../Sonatina Symphonic Orchestra" python show.py <out dir>                  show.mp3 and score.json
+    SSO=".../Sonatina Symphonic Orchestra" python show.py <out dir> ../video/cut.json  medley.wav for the 90-second film
 
 Melodies are traditional (public domain), checked against the notation on Polish Wikipedia:
 Lulajze, Jezuniu / Przybiezeli do Betlejem / Dzisiaj w Betlejem / Bog sie rodzi. The arrangement is new.
@@ -8,7 +9,7 @@ Lulajze, Jezuniu / Przybiezeli do Betlejem / Dzisiaj w Betlejem / Bog sie rodzi.
 import base64, itertools, json, re, subprocess, sys
 from engine import *
 
-OUT = sys.argv[1]
+OUT = sys.argv[1]; CUT = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else None
 S = 'Strings - Notation/'; B = 'Brass - Notation/'; W = 'Woodwinds - Notation/'; P = 'Percussion/'
 
 
@@ -140,7 +141,18 @@ obe = Tempo(kra(102), [(0, 208), (90, 210), (156, 236), (168, 240)])
 pol = Tempo(obe(165) + 2.7, [(0, 92), (60, 92), (61, 95), (108, 95), (114, 84), (119, 62), (120, 66), (129, 66)])
 epi = Tempo(pol(129), [(0, 74), (9, 70), (12, 54)])
 END = epi(12) + 7.5
-mix = Mix(END + .5)
+
+# joins of the medley: beats at the end that lose the old harmony, seconds for held notes to let go
+JOINS = dict(plain=(0, .09), swell=(0, .3), claps=(0, .09), lift=(0, .09), turn=(1, .05), rise=(0, .09), melt=(0, 1.8))
+pieces = []
+if CUT:
+    where = lambda s: (dict(prolog=prolog, kujawiak=kuj, krakowiak=kra, oberek=obe, polonez=pol, epilog=epi)[s.split()[0]], float(s.split()[1])); left = CUT['length']
+    for p in CUT['pieces']:
+        T, b = where(p['from']); a = T(b); hush, rel = JOINS[p.get('join', 'plain')]
+        if 'to' in p: T, b = where(p['to']); z = T(b); h = T(b - hush)
+        else: z = h = a + left
+        pieces.append((a, z, h, rel)); left -= z - a
+mix = Mix(END + .5, pieces)
 log = {'melody': [], 'kick': [], 'clap': [], 'crash': [], 'bell': [], 'stomp': []}
 
 
@@ -152,8 +164,8 @@ def play(part, tempo, notes, inst, vel=80, legato=1.0, human=.006, accent=None, 
         v *= 1 + rng.normal() * .035
         t = tempo(b); dur = tempo(b + d) - t
         if grace and rng.random() < grace and d >= .5:
-            mix.add(part, t - .055, I[inst].note(m + 2, .05, v * .8))
-        mix.add(part, t + rng.normal() * human, I[inst].note(m, max(.05, dur * legato), v))
+            mix.add(part, t - .055, I[inst].note(m + 2, .05, v * .8), .05)
+        mix.add(part, t + rng.normal() * human, I[inst].note(m, max(.05, dur * legato), v), dur)
         if tag: log[tag].append([round(t, 3), round(dur, 3), m])
 
 
@@ -296,7 +308,7 @@ mix.add('o.fx', obe(165), boom(110)); hits('o.cym', obe, [(165, 112)], 'pia', ta
 
 # one star in the dark
 w = (obe(165), pol(12)); mix.part('x.star', -27, w, 1.0, stem='star'); t0 = Tempo(obe(165) + 1.15, [(0, 60), (4, 60)])
-play('x.star', t0, [(0, 2, 98), (.75, 2, 93)], 'cel', 60, human=0)
+play('x.star', t0, [(0, 2, 98 + bool(CUT)), (.75, 2, 93 + bool(CUT))], 'cel', 60, human=0)  # the medley goes straight to E flat
 
 # ================================================================ IV. polonaise: Bog sie rodzi (D, then E flat major)
 w = (pol(0) - 1.5, pol(129) + 7)
@@ -367,16 +379,44 @@ for b, d, pcs, lo, r in hl:
     rt = 39 + (lo - 39) % 12; tn = [rt] + [m for m in range(rt + 7, rt + 32) if m % 12 in pcs]; play('e.harp', epi, [(b + i * .5, 1.2, tn[min(k, len(tn) - 1)]) for i, k in enumerate([0, 1, 2, 3, 4, 3][:int(d * 2)])], 'harp', 52)
 play('e.bell', epi, [(3, 4, 51), (9, 4, 51)], 'bell', 56, tag='bell')
 
+# ================================================================ the medley: a first star, and a bridge at every join
+if CUT:
+    state = rng.bit_generator.state; q = 60 / 128; mix.put('p.star', 0, I['cel'].note(96, 2.5, 62)); mix.put('p.star', 0, I['cro'].note(96, 5, 58))
+    for p, (a, z, _, _, at) in zip(CUT['pieces'], mix.pieces):
+        T = at + z - a; join = p.get('join', 'plain')
+        if join == 'swell':  # the music box gives way to the whole orchestra, on C
+            mix.put('k.swell', T - 1.85, I['cyr'].note(vel=70)); mix.put('k.swell', T - 2.1, I['timc'].note(48, 2.1, 84)); mix.put('k.swell', T - 1.9, riser(1.9) * .35)
+            for i, m in enumerate(g): mix.put('k.harp', T - 1.3 + 1.3 * i / len(g), I['harp'].note(m, .4, 50 + 2 * i))
+        if join in ('claps', 'lift'):
+            for x in (2, 1.5, 1): mix.put('r.hand', T - x * q, clap(100))
+        if join == 'lift': mix.put('r.fx', T - 4 * q, riser(8 * q))  # up to the drop, four beats after the join
+        if join == 'turn':  # D, E7, A: the krakowiak ends on the way to the oberek
+            t = T - q
+            for x in (0, .5):
+                mix.put('r.sub', t + x * q, I['syn'].note(40, .4 * q, 100)); mix.put('r.bass', t + x * q, I['tus'].note(40, .4 * q, 80))
+                for m in (56, 59, 62, 64, 68, 71): mix.put('r.stab', t + x * q, I['stab'].note(m, .35 * q, 100))
+            for i, m in enumerate((74, 76, 78, 80)):
+                mix.put('r.lead', t + i * q / 4, I['lead'].note(m, .22 * q, 96)); mix.put('r.fid', t + i * q / 4, I['v1s'].note(m, .22 * q, 106)); mix.put('r.tpt', t + i * q / 4, I['tps'].note(m - 12, .2 * q, 104))
+            for i in range(16): mix.put('r.snare', T - 2 * q + i * q / 8, I['sn'].note(vel=34 + 70 * (i / 16) ** 1.6))
+            mix.put('r.fx', T - 4 * q, riser(4 * q) * .8)
+        if join == 'rise':  # out of the silence, on B flat
+            for n, y in (('z.cym', I['cyr'].note(vel=88)[int(.75 * SR):]), ('z.timp', I['timc'].note(46, 2.1, 84)[SR:])):  # both recordings, from 1.1 s before their peak
+                k = int(.4 * SR); y[:k] *= np.linspace(0, 1, k)[:, None] ** 2; mix.put(n, T - 1.1, y)
+            mix.put('z.fx', T - 1.1, riser(1.1) * .5)
+    rng.bit_generator.state = state  # and the same hall as in the show
+
 # ================================================================ master, files, cue sheet
 out, report = mix.finish(log['kick'])
 for r in report: print('  %-9s %6.1f -> %5.1f  peak %.2f' % r)
 # air: the orchestral samples are darker than the dance band, so the slow movements get more top
-air = np.interp(np.arange(len(out)) / SR, [0, kuj(0), kuj(70), kra(0), obe(165), pol(0), pol(58), pol(60), pol(126), epi(0)], [.3, .45, .6, .12, .12, .6, .75, .95, .95, .35])
+when = np.arange(len(out)) / SR
+air = np.interp(mix.source(when) if CUT else when, [0, kuj(0), kuj(70), kra(0), obe(165), pol(0), pol(58), pol(60), pol(126), epi(0)], [.3, .45, .6, .12, .12, .6, .75, .95, .95, .35])
 out += sosfilt(butter(1, 4200, 'high', fs=SR, output='sos'), out, axis=0) * air[:, None]
 out = glue(out * 10 ** ((-16 - mix.meter.integrated_loudness(out)) / 20))
 for _ in range(2): out = limit(out * 10 ** ((-14 - mix.meter.integrated_loudness(out)) / 20))
-fade = int(3 * SR); out[-fade:] *= np.linspace(1, 0, fade)[:, None] ** 1.5
+fade = int((1.6 if CUT else 3) * SR); out[-fade:] *= np.linspace(1, 0, fade)[:, None] ** 1.5
 print('LUFS', round(mix.meter.integrated_loudness(out), 1), 'peak dB', round(20 * np.log10(np.abs(out).max()), 2), 'length', round(len(out) / SR, 2))
+if CUT: sf.write(OUT + '/medley.wav', out, SR, subtype='PCM_24'); sys.exit()
 sf.write(OUT + '/show.wav', out, SR, subtype='PCM_24')
 subprocess.run(['lame', '--quiet', '--cbr', '-b', '160', '-q', '0', '-m', 'j', OUT + '/show.wav', OUT + '/show.mp3'], check=True)  # constant bit rate: seeking stays exact
 

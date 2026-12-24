@@ -323,39 +323,78 @@ def hall(seconds=2.7, pre=.022, dark=1.0):
     return ir / math.sqrt((ir ** 2).sum() / 2)
 
 
+EARLY = .06  # a hand may be this early and still belong to the bar
+
+
 class Mix:
     """Parts are balanced by measured loudness: each part names the LUFS it should sit at while it plays."""
 
-    def __init__(self, seconds):
-        self.n = int(seconds * SR); self.parts = {}; self.stems = {}
-        self.meter = pyloudnorm.Meter(SR, block_size=.4)
+    def __init__(self, seconds, pieces=()):
+        """pieces: [(start, end, end of the pitched notes, release)] in seconds. With them the mix is a medley of these stretches, each part as loud as in the whole show."""
+        self.n = int(seconds * SR); self.parts = {}; self.stems = {}; self.pieces = []; at = 0.0
+        for a, z, hush, rel in pieces: self.pieces.append((a, z, hush, rel, at)); at += z - a
+        self.short = at; self.meter = pyloudnorm.Meter(SR, block_size=.4)
 
     def part(self, name, lufs, window, send=.25, pan=0.0, stem=None, duck=0.0, hp=None, lp=None):
         i0, i1 = max(0, int(window[0] * SR)), min(self.n, int(window[1] * SR))
         self.parts[name] = dict(buf=np.zeros((i1 - i0, 2), np.float32), i0=i0, lufs=lufs, send=send, pan=pan, stem=stem or name, duck=duck, hp=hp, lp=lp)
+        on = [(at + max(a, window[0]) - a, at + min(z, window[1]) - a) for a, z, _, _, at in self.pieces if a < window[1] and z > window[0]]
+        if on:
+            c0, c1 = int(max(0, on[0][0] - 4) * SR), int(min(self.short, on[-1][1] + 8) * SR); self.parts[name].update(c0=c0, cut=np.zeros((c1 - c0, 2), np.float32))
         return name
 
-    def add(self, name, t, y):
-        b = self.parts[name]['buf']; i = int(round(t * SR)) - self.parts[name]['i0']
+    @staticmethod
+    def _lay(b, i, y):
         if i < 0: y = y[-i:]; i = 0
         k = min(len(y), len(b) - i)
         if k > 0: b[i:i + k] += y[:k]
 
+    def add(self, name, t, y, dur=0.0):
+        """dur: length of a pitched note. In a medley such a note stops with its stretch; drums, cymbals and the hall ring on."""
+        p = self.parts[name]; self._lay(p['buf'], int(round(t * SR)) - p['i0'], y)
+        if 'cut' not in p: return
+        for a, z, hush, rel, at in self.pieces:
+            end = hush if dur else z
+            if a - EARLY <= t < end - EARLY: s, w = t, y
+            elif dur and t < a - EARLY and t + dur > a + .12:  # held over the join: it comes in with the bar
+                s, w = a, y[int((a - t) * SR):].copy(); q = min(len(w), int(.03 * SR)); w[:q] *= np.linspace(0, 1, q)[:, None]
+            else: continue
+            i = int((end - s) * SR)
+            if dur and len(w) > i:
+                w = w[:i + int(rel * SR)].copy(); w[i:] *= np.cos(np.linspace(0, math.pi / 2, len(w) - i))[:, None] ** 2
+            self._lay(p['cut'], int(round((s - a + at) * SR)) - p['c0'], w)
+
+    def put(self, name, t, y):
+        """Only in the medley, at medley time t."""
+        self._lay(self.parts[name]['cut'], int(round(t * SR)) - self.parts[name]['c0'], y)
+
+    def source(self, t):
+        """Show time at medley time t."""
+        return np.interp(t, [x for a, z, _, _, at in self.pieces for x in (at, at + z - a - 1e-6)], [x for a, z, *_ in self.pieces for x in (a, z - 1e-6)])
+
     def finish(self, ducks):
         """ducks: kick times that pump the ducked parts. Returns the stereo mix and a level report."""
-        env = np.ones(self.n, np.float32); g = np.arange(int(.34 * SR)) / SR
+        if self.pieces: ducks = [t - a + at for t in ducks for a, z, _, _, at in self.pieces if a - EARLY <= t < z - EARLY]
+        n = int(round(self.short * SR)) if self.pieces else self.n
+        env = np.ones(n, np.float32); g = np.arange(int(.34 * SR)) / SR
         shape = 1 - np.exp(-(g / .11) ** 2 * 1.2)
         for t in ducks:
-            i = int(t * SR); k = min(len(shape), self.n - i)
+            i = int(t * SR); k = min(len(shape), n - i)
             if k > 0: env[i:i + k] = np.minimum(env[i:i + k], shape[:k])
-        dry = np.zeros((self.n, 2), np.float64); wet = np.zeros((self.n, 2), np.float64); report = []
+        dry = np.zeros((n, 2), np.float64); wet = np.zeros((n, 2), np.float64); report = []
+
+        def tone(b, p):
+            for f, kind in ((p['hp'], 'high'), (p['lp'], 'low')):
+                if f: b = sosfilt(butter(2, f, kind, fs=SR, output='sos'), b, axis=0)
+            return b
         for name, p in self.parts.items():
             b = p.pop('buf').astype(np.float64)
             if not np.any(b): continue
-            if p['hp']: b = sosfilt(butter(2, p['hp'], 'high', fs=SR, output='sos'), b, axis=0)
-            if p['lp']: b = sosfilt(butter(2, p['lp'], 'low', fs=SR, output='sos'), b, axis=0)
-            L = self.meter.integrated_loudness(b)
+            b = tone(b, p); L = self.meter.integrated_loudness(b)
             gain = 10 ** ((p['lufs'] - L) / 20)
+            if self.pieces:
+                if 'cut' not in p: continue
+                b = tone(p.pop('cut').astype(np.float64), p); p['i0'] = p['c0']
             b *= gain
             if p['pan']:
                 a = (p['pan'] + 1) * math.pi / 4; mid = b.mean(1, keepdims=True)
@@ -363,10 +402,10 @@ class Mix:
             w = slice(p['i0'], p['i0'] + len(b))
             if p['duck']: b *= (1 - p['duck'] * (1 - env[w]))[:, None]
             dry[w] += b; wet[w] += b * p['send']
-            s = self.stems.setdefault(p['stem'], np.zeros(self.n, np.float64)); s[w] += np.abs(b).mean(1)
+            s = self.stems.setdefault(p['stem'], np.zeros(n, np.float64)); s[w] += np.abs(b).mean(1)
             report.append((name, round(L, 1), p['lufs'], round(float(np.abs(b).max()), 2)))
         ir = hall()
-        w = np.stack([fftconvolve(wet[:, c], ir[:, c])[:self.n] for c in range(2)], 1)
+        w = np.stack([fftconvolve(wet[:, c], ir[:, c])[:n] for c in range(2)], 1)
         w = sosfilt(butter(2, 160, 'high', fs=SR, output='sos'), w, axis=0)
         return dry + w * .55, report
 

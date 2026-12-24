@@ -5,6 +5,10 @@ Bielsko-Biała, the square under the Sułkowski Castle. Live: https://jakozaur.g
 
 ![Beams, drones and dancers in front of the castle](public/preview.png)
 
+The same evening as a 90-second film:
+
+[![A Fiat 126p with a Christmas tree on its roof, drawn by drones above the castle](public/dancing-lights-90s.jpg)](https://jakozaur.github.io/advent-of-slop-24-dancing-lights/dancing-lights-90s.mp4)
+
 - Light the first star, and four carols follow as four national dances: kujawiak, krakowiak, oberek, polonez.
 - Watch the director's cut, or walk: five places to stand, drag to look, W A S D to move.
 - Steer the lights with the pointer. Write in the sky with 3,072 drones; `?say=Wesołych%20Świąt` sends your words along with the link.
@@ -16,8 +20,9 @@ Bielsko-Biała, the square under the Sułkowski Castle. Live: https://jakozaur.g
 - three.js with its own shaders (`src/gl`): 58 moving heads whose beams stop at roofs and walls, half-resolution fog light, wet paving that mirrors, projection mapped onto the castle windows.
 - The page times a few frames at load, picks one of six picture sizes, and steps down if frames come late. If that does not help, a low power mode holds the rate, and the larger picture returns.
 - Cues, shots and captions count in beats of their section (`src/show/cues.ts`, `src/show/stage.ts`, `src/show/camera.ts`, `src/ui.ts`); the sections themselves are written in `tools/music/show.py`.
+- The film: `tools/video/cut.json` lists its nine pieces in beats. `show.py` plays only those bars, with bridges at the joins, and `tools/video/film.mjs` draws them frame by frame, 1920 by 1080 at 60 fps. The first frame alone is the car, for thumbnails.
 - Calm mode (on the title page; on by itself when the system asks for reduced motion): one slow camera, no pulsing.
-- Flashing: the director's cut and all five places were measured frame by frame, 1280 by 720 at 30 fps, with a script of our own: at most 2 general flashes in any second (WCAG 2.3.1 allows 3).
+- Flashing: the director's cut and all five places were measured frame by frame, 1280 by 720 at 30 fps, with a script of our own: at most 2 general flashes in any second (WCAG 2.3.1 allows 3). The film was measured the same way at 640 by 360, with the same result.
 
 ## Sources
 
@@ -45,6 +50,13 @@ Map data in `public/data` was packed by `tools/geo`.
 pnpm install
 pnpm dev      # http://localhost:5173/
 pnpm build    # typecheck and build to dist/
+```
+
+The film again, after a build (the samples are under Sources; needs Chrome and ffmpeg):
+
+```sh
+SSO=".../Sonatina Symphonic Orchestra" python tools/music/show.py /tmp tools/video/cut.json   # /tmp/medley.wav
+node tools/video/film.mjs /tmp/medley.wav /tmp/film
 ```
 
 `?still&t=90` draws a single frame at second 90 without the interface; `public/preview.png` is `?still&clean&t=45` at 1200 by 630.
