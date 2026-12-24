@@ -1,5 +1,5 @@
 {
-  "name": "advent-of-slop-entry",
+  "name": "advent-of-slop-24-dancing-lights",
   "type": "module",
   "private": true,
   "scripts": {
@@ -9,7 +9,14 @@
   },
   "packageManager": "pnpm@11.5.2",
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "dependencies": {
+    "@fontsource/brygada-1918": "^5.3.1",
+    "@fontsource/lato": "^5.3.1",
+    "@fontsource/lobster": "^5.3.1",
+    "three": "^0.187.0"
   }
 }

@@ -1,0 +1,164 @@
+:root {
+  --ink: #fff3dc;
+  --dim: rgb(255 243 220 / 0.72);
+  --line: rgb(255 243 220 / 0.24);
+  --gold: #ffc56b;
+  --night: #0a0e1a;
+  --panel: rgb(12 16 30 / 0.9);
+  --edge: clamp(1.1rem, 4vw, 3.5rem);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--night); color: var(--ink); font: 400 1rem/1.5 Lato, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+#app { position: fixed; inset: 0; touch-action: none; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.serif { font-family: 'Brygada 1918', Georgia, serif; }
+
+/* --- opening --- */
+.shade { position: absolute; inset: auto 0 0; height: 62%; pointer-events: none; background: linear-gradient(to top, rgb(6 9 18 / 0.86), rgb(6 9 18 / 0.52) 45%, transparent); transition: opacity 1.4s; }
+.intro { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(clamp(1.4rem, 5vh, 3.4rem) + env(safe-area-inset-bottom)); max-width: 36rem; transition: opacity 0.9s, transform 0.9s; }
+.intro h1 { margin: 0; font: 500 clamp(2.6rem, 12.4vw, 5.6rem) / 0.95 'Brygada 1918', Georgia, serif; letter-spacing: -0.015em; white-space: nowrap; }
+.place { margin: 0.7rem 0 0; color: var(--gold); font-size: clamp(0.95rem, 1.6vw, 1.1rem); }
+.lede { margin: 0.7rem 0 1.25rem; max-width: 33rem; font-size: clamp(1rem, 1.7vw, 1.13rem); line-height: 1.5; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 0.8rem; }
+.btn { min-height: 2.9rem; padding: 0.55rem 1.2rem; border: 1px solid var(--line); border-radius: 3px; background: rgb(12 16 30 / 0.55); font-weight: 700; }
+.btn:hover { border-color: var(--gold); }
+.btn.go { border-color: var(--gold); background: var(--gold); color: #201402; font-size: 1.08rem; padding-inline: 1.5rem; box-shadow: 0 0 2.4rem rgb(255 190 90 / 0.35); }
+.btn.go:hover { background: #ffd48e; }
+.btn:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
+.fine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.1rem; margin: 0.8rem 0 0; color: var(--ink); font-size: 0.86rem; }
+.fine label { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 1.9rem; cursor: pointer; }
+.intro p { text-shadow: 0 1px 2px rgb(0 0 0 / 0.9), 0 0 18px rgb(0 0 0 / 0.75); }
+input[type='checkbox'] { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--gold); }
+.starhint { position: absolute; left: 0; top: 0; width: 4.6rem; height: 4.6rem; margin: -2.3rem 0 0 -2.3rem; padding: 0; border: 0; border-radius: 50%; background: none; transition: opacity 0.6s; }
+.starhint::before { content: ''; position: absolute; inset: 0.75rem; border: 1px solid rgb(255 236 200 / 0.75); border-radius: 50%; animation: ring 2.8s ease-out infinite; }
+.starhint span { position: absolute; left: 100%; top: 50%; translate: -0.35rem -50%; white-space: nowrap; font: italic 500 1.02rem/1 'Brygada 1918', Georgia, serif; text-shadow: 0 1px 6px #000; }
+.starhint.flip span { left: auto; right: 100%; translate: 0.35rem -50%; }
+@keyframes ring { 0% { transform: scale(0.45); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.25); opacity: 0; } }
+
+/* --- act titles --- */
+.act { position: absolute; left: var(--edge); bottom: calc(6.6rem + env(safe-area-inset-bottom)); max-width: min(34rem, calc(100vw - 2 * var(--edge))); pointer-events: none; opacity: 0; transform: translateY(0.5rem); transition: opacity 0.7s, transform 0.7s; text-shadow: 0 1px 2px rgb(0 0 0 / 0.9), 0 0 18px rgb(0 0 0 / 0.75); }
+.act.on { opacity: 1; transform: none; }
+#app:has(.pop:not([hidden])) .act { opacity: 0; transition-duration: 0.15s; }
+#app:has(.pop:not([hidden])) .after { visibility: hidden; }
+.act b { display: block; font: 500 clamp(1.9rem, 4.6vw, 3.1rem) / 1.05 'Brygada 1918', Georgia, serif; }
+.act i { display: block; margin-top: 0.2rem; color: var(--gold); font: italic 500 clamp(1.08rem, 2vw, 1.35rem) / 1.25 'Brygada 1918', Georgia, serif; }
+.act span { display: block; margin-top: 0.3rem; font-size: clamp(0.92rem, 1.5vw, 1.02rem); line-height: 1.4; }
+
+/* --- controls --- */
+.bar { position: absolute; inset: auto 0 0; padding: 2.4rem var(--edge) calc(0.8rem + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; background: linear-gradient(to top, rgb(6 9 18 / 0.88), rgb(6 9 18 / 0.55) 60%, transparent); transition: opacity 0.35s, visibility 0.35s; }
+.bar { pointer-events: none; }
+.bar > * { pointer-events: auto; }
+#app.fresh .bar > * { pointer-events: none; }
+.line { position: relative; height: 2.1rem; display: flex; gap: 3px; align-items: flex-end; }
+.seg { position: relative; min-width: 0; height: 100%; padding-top: 0.05rem; font-size: 0.8rem; line-height: 1.3; color: var(--dim); }
+.seg em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+.seg.now em { color: var(--ink); font-weight: 700; }
+.seg u { position: absolute; inset: auto 0 0.3rem; height: 5px; background: rgb(255 243 220 / 0.26); overflow: hidden; }
+.seg u::after { content: ''; position: absolute; inset: 0; background: var(--gold); transform: scaleX(var(--f, 0)); transform-origin: left; }
+.line input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.line:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 3px; }
+.tools { display: flex; align-items: center; gap: 0.2rem; }
+.tools .gap { flex: 1; }
+.tool { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-width: 2.75rem; height: 2.75rem; padding: 0 0.7rem; border: 0; border-radius: 3px; background: none; font-size: 0.92rem; white-space: nowrap; }
+.tool:hover { background: rgb(255 243 220 / 0.12); }
+.tool[aria-pressed='true'], .tool[aria-expanded='true'] { background: rgb(255 197 107 / 0.2); color: var(--gold); }
+.tool svg { flex: none; width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tool svg .f { fill: currentColor; stroke: none; }
+.time i { font-style: normal; }
+.time { padding-inline: 0.4rem; color: var(--dim); font-size: 0.88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop { position: absolute; right: var(--edge); bottom: calc(6.5rem + env(safe-area-inset-bottom)); width: min(21rem, calc(100vw - 2 * var(--edge))); max-height: calc(100dvh - 9.4rem - env(safe-area-inset-bottom)); overflow-y: auto; touch-action: pan-y; padding: 0.55rem; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.pop h2 { margin: 0.35rem 0.55rem 0.4rem; font: 500 1.2rem/1.2 'Brygada 1918', Georgia, serif; }
+.pop p { margin: 0.4rem 0.55rem; color: var(--dim); font-size: 0.9rem; line-height: 1.45; }
+.pick { display: flex; justify-content: space-between; gap: 1rem; width: 100%; min-height: 2.6rem; padding: 0.5rem 0.55rem; border: 0; border-radius: 3px; background: none; text-align: left; align-items: center; }
+.pick:hover { background: rgb(255 243 220 / 0.1); }
+.pick[aria-pressed='true'] { color: var(--gold); font-weight: 700; }
+.pick kbd { font: 400 0.8rem/1 Lato, sans-serif; color: var(--dim); }
+.touch { display: none; }
+@media (pointer: coarse) { .keys, .pick kbd { display: none; } .touch { display: block; } }
+.pop form { display: grid; gap: 0.6rem; padding: 0.35rem 0.55rem 0.5rem; }
+.pop input[type='text'] { width: 100%; height: 2.9rem; padding: 0 0.8rem; border: 1px solid var(--line); border-radius: 3px; background: rgb(0 0 0 / 0.35); font: 400 1.35rem/1 Lobster, 'Brygada 1918', serif; }
+.pop .row { gap: 0.5rem; }
+.pop .btn { min-height: 2.6rem; padding: 0.4rem 0.9rem; }
+
+/* --- after the show --- */
+.after { position: absolute; z-index: 1; left: var(--edge); bottom: calc(6.8rem + env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * var(--edge)); }
+.after p span { white-space: nowrap; }
+.after p { margin: 0 0 0.8rem; text-wrap: balance; font: 500 clamp(1.4rem, 3vw, 2rem) / 1.2 'Brygada 1918', Georgia, serif; text-shadow: 0 0 16px #000, 0 1px 3px #000; }
+
+/* --- credits --- */
+dialog { touch-action: pan-y; width: min(44rem, calc(100vw - 1.6rem)); max-height: min(86vh, 52rem); padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #0d1222; color: var(--ink); }
+dialog::backdrop { background: rgb(4 6 12 / 0.7); }
+.credits { padding: clamp(1.1rem, 3.5vw, 2rem); }
+.credits h2 { margin: 0 0 0.8rem; font: 500 1.75rem/1.15 'Brygada 1918', Georgia, serif; }
+.credits h3 { margin: 1.3rem 0 0.35rem; font: 700 1rem/1.3 Lato, sans-serif; color: var(--gold); }
+.credits p, .credits ul { margin: 0.35rem 0; }
+.credits ul { padding-left: 1.1rem; }
+.credits li { margin: 0.28rem 0; }
+.credits a { color: var(--ink); text-decoration-color: var(--gold); text-underline-offset: 0.18em; }
+.credits label { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 2.75rem; margin-right: 1.2rem; }
+.credits select { height: 2.5rem; padding: 0 0.6rem; border: 1px solid var(--line); border-radius: 3px; background: #161d33; }
+.close { position: sticky; float: right; top: 0.5rem; margin: -0.5rem -0.5rem 0 0.5rem; background: #0d1222; }
+
+/* --- messages --- */
+.back { position: absolute; z-index: 1; left: var(--edge); top: calc(2.9rem + env(safe-area-inset-top)); min-height: 2.6rem; padding: 0.4rem 1rem; }
+.toast { position: absolute; left: 50%; bottom: calc(7.4rem + env(safe-area-inset-bottom)); translate: -50% 0; max-width: calc(100vw - 2rem); padding: 0.55rem 0.95rem; border-radius: 3px; background: var(--panel); font-size: 0.95rem; text-align: center; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
+.toast.on { opacity: 1; }
+.wait { position: absolute; left: 50%; top: 42%; translate: -50% -50%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.6rem 1rem; width: max-content; max-width: calc(100vw - 2rem); padding: 0.75rem 1.1rem; border-radius: 3px; background: var(--panel); }
+.fail { position: absolute; left: var(--edge); right: var(--edge); top: 4rem; max-width: 34rem; padding: 0.9rem 1.1rem; border-left: 4px solid #ff5a4d; background: #2a0f12; }
+.fail b { display: block; }
+.veil { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; background: var(--night); transition: opacity 0.9s, visibility 0.9s; text-align: center; }
+.veil.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+.veil p { margin: 0; font: italic 500 1.15rem/1.3 'Brygada 1918', Georgia, serif; color: var(--dim); }
+.veil i { display: block; width: 11rem; height: 2px; background: rgb(255 243 220 / 0.18); }
+.veil i::after { content: ''; display: block; height: 100%; width: 100%; background: var(--gold); transform: scaleX(var(--f, 0)); transform-origin: left; transition: transform 0.3s; }
+
+/* --- states --- */
+#app:not([data-state='idle']) .intro, #app:not([data-state='idle']) .starhint { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity 0.6s, visibility 0.6s, transform 0.6s; }
+#app:not([data-state='idle']) .intro { transform: translateY(0.6rem); }
+#app:not([data-state='idle']) .shade { opacity: 0; }
+#app.roam[data-state='idle'] .intro, #app.roam[data-state='idle'] .shade { opacity: 0; pointer-events: none; visibility: hidden; }
+#app.quiet .bar { opacity: 0; visibility: hidden; }
+#app.quiet { cursor: none; }
+#app.steer canvas { cursor: crosshair; }
+
+@media (min-aspect-ratio: 11/10) {
+  .shade { inset: 0; height: auto; background: radial-gradient(75% 105% at 0% 100%, rgb(6 9 18 / 0.88), rgb(6 9 18 / 0.6) 45%, transparent); }
+}
+@media (max-width: 46rem) {
+  .tool .t { display: none; }
+  .tools { gap: 0; justify-content: space-between; }
+  .tools .gap { display: none; }
+  .tool { min-width: 2.4rem; padding: 0; flex: 1 1 0; }
+  .time { flex: 0 0 auto; padding-inline: 0.1rem 0.3rem; }
+  .time i { display: none; }
+  .seg em { font-size: 0.72rem; }
+  .seg:not(.now) em { visibility: hidden; }
+  .seg.now { overflow: visible; z-index: 1; }
+  .seg.now em { overflow: visible; }
+  .seg.late.now em { direction: rtl; }
+  .starhint span { font-size: 0.95rem; }
+  .bar { padding-top: 1.8rem; }
+}
+@media (max-width: 26rem) {
+  .intro .row { gap: 0.5rem; }
+  .intro .btn { padding-inline: 0.8rem; font-size: 1rem; }
+}
+@media (max-height: 30rem) {
+  .intro h1 { font-size: 2.5rem; }
+  .lede { margin-block: 0.4rem 0.7rem; }
+  .act { bottom: calc(6.1rem + env(safe-area-inset-bottom)); max-width: min(44rem, calc(100vw - 2 * var(--edge))); }
+  .act b { font-size: 1.7rem; }
+  .pop { bottom: calc(5.9rem + env(safe-area-inset-bottom)); max-height: calc(100dvh - 8rem - env(safe-area-inset-bottom)); }
+  .pop:has(.pick) { width: min(33rem, calc(100vw - 2 * var(--edge))); display: grid; grid-template-columns: 1fr 1fr; column-gap: 0.5rem; }
+  .pop:has(.pick) > :is(h2, p) { grid-column: 1 / -1; }
+  .after { bottom: calc(6rem + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .starhint::before { animation: none; opacity: 0.9; }
+  .act, .intro { transition: opacity 0.4s; transform: none !important; }
+}
