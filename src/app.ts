@@ -4,7 +4,7 @@ import { FreeCamera, land, PLACES } from './free';
 import { S } from './world/sky';
 import { C3 } from './show/cues';
 import type { View } from './show/camera';
-import { easeIO, smooth } from './show/score';
+import { lin } from './show/score';
 import type { V3 } from './world/site';
 import { ACTS, clip, UI } from './ui';
 import { CREDITS } from './credits';
@@ -16,7 +16,7 @@ const lines = (s: string): string => { if (s.length <= 16 || !s.includes(' ')) r
 
 export class App {
   private ui: UI; private e: Engine; private state: State = 'idle'; private audio = new Audio(); private t = 0; private live = 0; private free = new FreeCamera(); private roam = false; private place = 0; private steer = false; private pointer: { x: number; y: number } | null = null; private hold = 0; private aim: V3 = [5, 30, 50];
-  private touches = new Map<number, { x: number; y: number }>(); private moved = 0; private pinch = 0; private written = false; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private auto = true; private best = 1; private warned = false; private ms: number[] = []; private trial: { tier: number; ms: number; n: number } | null = null; private held = 0; private last = 0; private soundOk = true; private started = false; private slow = 0; private goal: number | null = null; private tries = 0; private asked = 0; private over = 0; private v3 = new THREE.Vector3();
+  private touches = new Map<number, { x: number; y: number }>(); private moved = 0; private pinch = 0; private written = false; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private auto = true; private best = 1; private warned = false; private ms: number[] = []; private trial: { tier: number; ms: number; n: number } | null = null; private held = 0; private last = 0; private soundOk = true; private started = false; private slow = 0; private goal: number | null = null; private tries = 0; private asked = 0; private over = 0; private acts: number[] = []; private piece = 0; private v3 = new THREE.Vector3();
 
   constructor() {
     this.ui = new UI({ start: () => this.start(), toggle: () => this.toggle(), seek: (t) => this.seek(t), seat: (i) => this.seat(i), roam: () => this.look(), steer: (on) => this.setSteer(on), say: (s) => void this.say(s), silent: () => this.silent(), mute: (on) => { this.audio.muted = on; this.ui.muted(on); }, replay: () => this.replay(), quality: (q) => this.quality(q), calm: (on) => this.setCalm(on) }, MAX_WORDS);
@@ -25,15 +25,15 @@ export class App {
   }
 
   async run(): Promise<void> {
-    const say = clip(new URLSearchParams(location.search).get('say') ?? '', MAX_WORDS) || GREETING; const a = this.audio; a.preload = 'auto'; a.src = './show.mp3'; a.addEventListener('error', () => this.noSound(a.error?.message || `media error ${a.error?.code ?? '?'}`)); a.addEventListener('ended', () => this.finish()); a.addEventListener('pause', () => { if (this.state === 'playing' && !a.ended && this.soundOk) this.setState('paused'); }); a.addEventListener('play', () => { if (this.state === 'paused') this.setState('playing'); }); // media keys
-    const drawn = await this.e.load(lines(say), GREETING, (f, w) => this.ui.progress(f, w)); this.e.stage.calm = this.calm; const k = this.e.clock, end = this.e.stage.end; this.ui.timeline(ACTS.map((act, i) => ({ act, t0: i ? k.start(act.id) : 0, t1: i < ACTS.length - 1 ? k.start(ACTS[i + 1]!.id) : end })), end);
+    const say = clip(new URLSearchParams(location.search).get('say') ?? '', MAX_WORDS) || GREETING; const a = this.audio; a.preload = 'auto'; a.src = './medley.mp3'; a.addEventListener('error', () => this.noSound(a.error?.message || `media error ${a.error?.code ?? '?'}`)); a.addEventListener('ended', () => this.finish()); a.addEventListener('pause', () => { if (this.state === 'playing' && !a.ended && this.soundOk) this.setState('paused'); }); a.addEventListener('play', () => { if (this.state === 'paused') this.setState('playing'); }); // media keys
+    const drawn = await this.e.load(lines(say), GREETING, (f, w) => this.ui.progress(f, w)); this.e.stage.calm = this.calm; const { clock, cut } = this.e; this.acts = ACTS.map((a) => cut.find(clock.start(a.id))); this.ui.timeline(ACTS.map((act, i) => ({ act, t0: this.acts[i]!, t1: this.acts[i + 1] ?? cut.end })), cut.end);
     this.best = this.e.choose(); this.e.setTier(this.best); this.input(); addEventListener('resize', () => this.e.resize()); document.addEventListener('visibilitychange', () => { this.last = 0; if (document.hidden && this.state === 'playing') this.pause(); });
     this.e.canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); this.pause(); this.ui.fail('The graphics driver dropped the picture.', 'Reload the page; if it happens again, choose “Light” under About this show.'); }); this.e.canvas.addEventListener('webglcontextrestored', () => this.ui.mended());
     this.frame(0); this.frame(0); this.ui.ready(drawn ? say : GREETING); if (!drawn) this.ui.toast('The words in this link draw nothing, so the drones keep to their greeting.', 6000); document.title = 'Dancing lights'; Object.assign(window, { __ready: true, __app: this }); requestAnimationFrame((n) => this.loop(n));
   }
 
   // --- transport
-  private get end(): number { return this.e.stage.end; }
+  private get end(): number { return this.e.cut.end; }
   private start(): void { if (this.state !== 'idle') return; this.t = 0; this.started = true; if (!this.place) this.direct(); this.play(); this.ui.canvas.focus({ preventScroll: true }); }
   private play(): void { this.setState('playing'); if (!this.soundOk) return; this.cueSound(); this.audio.play().catch((e: unknown) => { const n = e instanceof DOMException ? e.name : ''; if (n === 'AbortError') return; if (n === 'NotAllowedError') { this.setState('paused'); this.ui.toast('The browser held the sound back. Press play.'); return; } this.noSound(e instanceof Error ? e.message : String(e)); }); }
   /** Send the soundtrack to the show's time. Safari drops seeks that come while another one runs, so only one is under way at a time and the loop checks that it arrived. */
@@ -47,12 +47,20 @@ export class App {
   private setState(s: State): void { this.state = s; this.ui.state(s); this.last = 0; }
   /** The visitor would rather not wait for the soundtrack. */
   private silent(): void { this.soundOk = false; this.goal = null; this.audio.pause(); }
-  private noSound(why: string): void { if (!this.soundOk) return; this.soundOk = false; this.ui.fail('The soundtrack did not play, so the show runs silent.', `./show.mp3: ${why}`); }
+  private noSound(why: string): void { if (!this.soundOk) return; this.soundOk = false; this.ui.fail('The soundtrack did not play, so the show runs silent.', `./medley.mp3: ${why}`); }
 
   // --- camera
-  /** The director's view. While the title is up it looks a little to the left in wide windows and a little lower in tall ones, so that the castle stands clear of the words. While a visitor's words fly, it holds the wide shot they fit in. */
-  private view(): View { const v = this.e.director.at(this.t, this.calm || (this.written && this.live - this.writeAt < 13.5)), a = innerWidth / innerHeight, k = 1 - easeIO(this.t / 2.6), tall = smooth(0.95, 0.6, a) * k, side = 17 * smooth(1.1, 1.7, a) * k + 5 * tall, low = 13 * tall; return k > 0 ? { ...v, q: [v.q[0] + side, v.q[1] - low, v.q[2]] } : v; }
-  private look(): void { const was = this.roam; if (!was) this.free.from(this.view()); this.roam = true; this.ui.roaming(true); if (!was) { this.ui.seat(-1); this.ui.toast(matchMedia('(pointer: coarse)').matches ? 'Drag to look round, pinch to move.' : 'Drag to look round, W A S D to move.'); } }
+  /** The title page holds one picture of the show, the Maluch. Whoever steps out of it to look around stands on the square before the first star. */
+  private get titled(): boolean { return this.state === 'idle' && !this.roam; }
+  /** One wide shot in place of the cuts: in calm mode, and while a visitor's words fly, because they fit in it. */
+  private get wide(): boolean { return this.calm || (this.written && this.live - this.writeAt < 13.5); }
+  private view(): View { const { director, cut } = this.e; return this.titled ? this.poster() : this.wide ? director.wide(this.t / this.end) : director.at(cut.show(this.t)); }
+  /** The Maluch from a few steps farther back than in the show: to the right of the words in wide windows, above them in tall ones. */
+  private poster(): View {
+    const v = this.e.director.at(this.e.cut.poster), a = innerWidth / innerHeight, x = v.p[0] - v.q[0], z = v.p[2] - v.q[2], right = lin(a, [[1, 0], [1.33, 8], [1.6, 21], [1.8, 24], [2.2, 33]]) / Math.hypot(x, z), up = lin(a, [[0.5, 27], [0.75, 17], [1.33, 10], [1.6, 4], [2.2, 2]]);
+    return { ...v, p: [v.q[0] + x * 1.35, v.p[1], v.q[2] + z * 1.35], q: [v.q[0] - z * right, v.q[1] - up, v.q[2] + x * right] };
+  }
+  private look(): void { const was = this.roam; if (!was) this.free.from(this.titled ? this.e.director.at(this.e.cut.show(0)) : this.view()); this.roam = true; this.ui.roaming(true); if (!was) { this.ui.seat(-1); this.ui.toast(matchMedia('(pointer: coarse)').matches ? 'Drag to look round, pinch to move.' : 'Drag to look round, W A S D to move.'); } }
   private direct(): void { this.roam = false; this.place = 0; this.free.release(); this.ui.roaming(false); this.ui.seat(0); this.ui.state(this.state); }
   private seat(i: number): void { const p = PLACES[i]; if (!p) { this.direct(); return; } this.free.from(p); this.roam = true; this.place = i; this.ui.roaming(true); this.ui.seat(i); }
   private setSteer(on: boolean): void { this.steer = on; this.ui.steering(on); if (on) this.ui.toast(matchMedia('(pointer: coarse)').matches ? 'Hold a finger where the lights should go.' : 'The lights follow your pointer. Press L to let go.'); else this.pointer = null; }
@@ -62,11 +70,11 @@ export class App {
   private quality(q: string): void { this.auto = q === 'auto'; this.ms = []; this.trial = null; this.held = 0; this.e.setTier(q === 'sharp' ? 0 : q === 'light' ? 4 : this.best); }
 
   private input(): void {
-    const c = this.ui.canvas, star = (x: number, y: number) => { const r = this.ui.star.getBoundingClientRect(); return !this.ui.star.hidden && Math.hypot(x - r.x - r.width / 2, y - r.y - r.height / 2) < 60; };
+    const c = this.ui.canvas, star = (x: number, y: number) => { const r = this.ui.star.getBoundingClientRect(); return this.roam && Math.hypot(x - r.x - r.width / 2, y - r.y - r.height / 2) < 60; };
     c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.moved = 0; this.free.settle(); if (this.touches.size === 2) { const [a, b] = [...this.touches.values()]; this.pinch = Math.hypot(a!.x - b!.x, a!.y - b!.y); } if (this.steer) this.pointer = { x: e.clientX, y: e.clientY }; if (this.ui.popped) this.ui.popup(null); });
     c.addEventListener('pointermove', (e) => { const o = this.touches.get(e.pointerId); if (this.steer && (e.pointerType === 'mouse' || o)) this.pointer = { x: e.clientX, y: e.clientY }; if (!o) return; const dx = e.clientX - o.x, dy = e.clientY - o.y; this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (this.steer && this.touches.size < 2) return; this.moved += Math.abs(dx) + Math.abs(dy); if (this.moved < 7) return; if (!this.roam) this.look();
       if (this.touches.size === 2) { const [a, b] = [...this.touches.values()], d = Math.hypot(a!.x - b!.x, a!.y - b!.y); this.free.dolly((d - this.pinch) * 0.09); this.pinch = d; } else this.free.drag(dx, dy, innerHeight); });
-    const up = (e: PointerEvent) => { this.touches.delete(e.pointerId); if (this.steer && e.pointerType !== 'mouse') this.pointer = null; if (e.type === 'pointerup' && this.moved < 7 && this.state === 'idle' && star(e.clientX, e.clientY)) this.start(); }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.pointer = null; });
+    const up = (e: PointerEvent) => { this.touches.delete(e.pointerId); if (this.steer && e.pointerType !== 'mouse') this.pointer = null; }; c.addEventListener('click', (e) => { if (this.moved < 7 && this.state === 'idle' && (this.titled || star(e.clientX, e.clientY))) this.start(); }); c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.pointer = null; });
     c.addEventListener('wheel', (e) => { e.preventDefault(); if (this.roam) this.free.dolly(-e.deltaY * (e.deltaMode ? 0.6 : 0.03)); }, { passive: false });
     addEventListener('keydown', (e) => {
       const el = e.composedPath()[0] as HTMLElement; if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return; if (e.key === 'Escape') { if (this.ui.popped) this.ui.popup(null); return; } if (el.matches('input[type=text],select')) return; const onButton = el.matches('button,a,input[type=checkbox]');
@@ -99,8 +107,10 @@ export class App {
   private frame(dt: number): void {
     const e = this.e, st = e.stage; const v = this.roam ? this.free.step(dt) : this.view(); e.look(v, this.roam || this.calm ? 0 : 1, this.live);
     const on = this.steer && this.pointer; this.hold = Math.min(1, Math.max(0, this.hold + (on ? dt * 2.2 : -dt * 1.1))); if (on) { const c = e.cam; c.updateMatrixWorld(); const d = this.v3.set((this.pointer!.x / innerWidth) * 2 - 1, 1 - (this.pointer!.y / innerHeight) * 2, 0.5).unproject(c).sub(c.position).normalize(), p = land([c.position.x, c.position.y, c.position.z], [d.x, d.y, d.z]), k = 1 - Math.exp(-dt * 9); this.aim = [0, 1, 2].map((i) => this.aim[i]! + (p[i]! - this.aim[i]!) * k) as V3; } st.rig.hold = this.hold > 0 ? { p: this.aim, k: this.hold, c: C3.gold! } : null;
-    st.write = this.written && this.live - this.writeAt < 16 ? { a: this.live - this.writeAt } : null; st.update(this.state === 'ended' ? this.end + this.live - this.over : this.t, this.live, this.started); e.render(); // after the end the evening goes on: they wave, it snows
-    if (this.state === 'idle') { const s = S.uSat.value, p = this.v3.copy(s).multiplyScalar(1000).add(e.cam.position).project(e.cam); this.ui.hint(((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight, p.z < 1 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98); }
-    if (this.state === 'playing') { let i = 0; ACTS.forEach((a, k) => { if (k && this.t >= e.clock.start(a.id)) i = k; }); const a = ACTS[i]!, age = this.t - (i ? e.clock.start(a.id) : 0); this.ui.caption(age > 0.8 && age < 7.6 ? a : null); } else this.ui.caption(null);
+    st.write = this.written && this.live - this.writeAt < 16 ? { a: this.live - this.writeAt } : null; const n = e.cut.piece(this.t), join = n === this.piece + 1 && this.state === 'playing' && (this.roam || this.wide); this.piece = n;
+    if (join) { st.update(e.cut.before(n), this.live, true); e.render(); this.ui.dissolve(); } // the director cuts on the joins of the medley; a camera that stays put sees one evening melt into the next
+    st.update(this.titled ? e.cut.poster : e.cut.show(this.state === 'ended' ? this.end + this.live - this.over : this.t), this.live, this.started || this.titled); e.render(); // after the end the evening goes on: they wave, it snows
+    if (this.state === 'idle') { const s = S.uSat.value, p = this.v3.copy(s).multiplyScalar(1000).add(e.cam.position).project(e.cam); this.ui.hint(((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight, this.roam && p.z < 1 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98); }
+    if (this.state === 'playing') { let i = 0; this.acts.forEach((s, k) => { if (this.t >= s) i = k; }); const age = this.t - this.acts[i]!; this.ui.caption(age > 0.8 && age < 7.6 ? ACTS[i]! : null); } else this.ui.caption(null);
   }
 }

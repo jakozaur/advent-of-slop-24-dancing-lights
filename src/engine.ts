@@ -16,6 +16,7 @@ import { makeCrowd, type Crowd } from './world/crowd';
 import { Drones } from './fx/drones';
 import { makePaper, makeSnow, makeSparks } from './fx/particles';
 import { Clock, loadScore } from './show/score';
+import { Cut } from './show/cut';
 import { Stage } from './show/stage';
 import { Director, type View } from './show/camera';
 
@@ -31,7 +32,7 @@ export const lettering = (text: string): Promise<unknown> => document.fonts.load
 
 export class Engine {
   readonly renderer: THREE.WebGLRenderer; readonly pipe: Pipeline; readonly lights = new Lights(); readonly cam = new THREE.PerspectiveCamera(60, 1, 0.3, 40000);
-  clock!: Clock; stage!: Stage; director!: Director; drones!: Drones; private crowd!: Crowd; private snow!: THREE.Points; private air = 1; tier = 1;
+  clock!: Clock; cut!: Cut; stage!: Stage; director!: Director; drones!: Drones; private crowd!: Crowd; private snow!: THREE.Points; private air = 1; tier = 1;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     let r: THREE.WebGLRenderer; try { r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { throw new Error(`WebGL 2 is not available in this browser (${e instanceof Error ? e.message : String(e)})`); }
@@ -45,7 +46,7 @@ export class Engine {
     const [city, score, mask] = await Promise.all([loadCity('./data/city.dat'), loadScore('./score.json'), new THREE.TextureLoader().loadAsync('./data/ground.png').catch(() => { throw new Error('paving map: ./data/ground.png did not load'); }), lettering(`Bielsko-Biała ${greeting} ${say}`)]);
     step(0.4, 'the castle'); await yieldTo(); setTerrain(city); makeNoise(); groundHeights(); const p = this.pipe, town = makeCity(city), castle = makeCastle(city); addHeights((town[0] as THREE.Mesh).geometry); addHeights(castle.geometry); PJ.uMap.value = facadeMap(FEATURES); PJ.uMotif.value = motifAtlas();
     step(0.6, 'the square'); await yieldTo(); const sky = makeSky(city), props = makeProps(city, signTexture('Bielsko-Biała')); this.crowd = makeCrowd(TIERS[0]!.people);
-    step(0.8, 'the lamps'); await yieldTo(); this.clock = new Clock(score); this.stage = new Stage(this.clock, this.lights, lampList(city)); this.director = new Director(this.clock, (b) => this.stage.car(b)); this.drones = new Drones(); this.drones.build(this.crowd.hands); const ok = this.drones.text(say); if (!ok) { console.warn(`words: ${JSON.stringify(say)} draws nothing, the greeting flies instead`); this.drones.text(greeting); } this.snow = makeSnow();
+    step(0.8, 'the lamps'); await yieldTo(); this.clock = new Clock(score); this.cut = new Cut(this.clock); this.stage = new Stage(this.clock, this.lights, lampList(city)); this.director = new Director(this.clock, (b) => this.stage.car(b)); this.drones = new Drones(); this.drones.build(this.crowd.hands); const ok = this.drones.text(say); if (!ok) { console.warn(`words: ${JSON.stringify(say)} draws nothing, the greeting flies instead`); this.drones.text(greeting); } this.snow = makeSnow();
     p.main.add(sky.sky, ...makeGround(mask), ...town, castle, props[0]!, this.crowd.people, this.crowd.mirror, this.stage.rig.mesh, ...makePerformers()); p.fx.add(sky.stars, sky.star, makeTownLights(city), ...props.slice(1), this.crowd.candles, this.crowd.bands, this.drones.points, this.stage.rig.lens, makeSparks(), makePaper(), this.snow); step(1, 'ready'); return ok;
   }
 
@@ -56,7 +57,7 @@ export class Engine {
 
   /** Draw a heavy moment a few times on two of the tiers and pick the one this machine can hold at 60 frames a second. */
   choose(): number {
-    const gl = this.renderer.getContext(), px = new Uint8Array(4), ms = (tier: number): number => { this.setTier(tier); this.stage.update(200, 0, true); this.look(this.director.wide(200)); const go = (n: number) => { for (let i = 0; i < n; i++) this.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; go(1); const t = performance.now(); go(3); return (performance.now() - t) / 3; };
+    const gl = this.renderer.getContext(), px = new Uint8Array(4), ms = (tier: number): number => { this.setTier(tier); this.stage.update(200, 0, true); this.look(this.director.wide(0.78)); const go = (n: number) => { for (let i = 0; i < n; i++) this.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; go(1); const t = performance.now(); go(3); return (performance.now() - t) / 3; };
     const low = ms(5); if (low > 20) return 5; if (low > 11) return 4; const mid = ms(2), area = (i: number) => this.ratio(i) ** 2, est = (i: number) => mid * Math.max(1, (area(i) / area(2)) * 1.15); return mid > 13 ? 3 : est(1) > 11 ? 2 : devicePixelRatio > 1.2 && est(0) < 9 ? 0 : 1;
   }
 

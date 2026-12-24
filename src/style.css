@@ -12,6 +12,7 @@
 html, body { height: 100%; margin: 0; background: var(--night); color: var(--ink); font: 400 1rem/1.5 Lato, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
 #app { position: fixed; inset: 0; touch-action: none; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+.ghost { pointer-events: none; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -20,7 +21,9 @@ button { cursor: pointer; }
 
 /* --- opening --- */
 .shade { position: absolute; inset: auto 0 0; height: 62%; pointer-events: none; background: linear-gradient(to top, rgb(6 9 18 / 0.86), rgb(6 9 18 / 0.52) 45%, transparent); transition: opacity 1.4s; }
-.intro { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(clamp(1.4rem, 5vh, 3.4rem) + env(safe-area-inset-bottom)); max-width: 36rem; transition: opacity 0.9s, transform 0.9s; }
+.intro { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(clamp(1.4rem, 5vh, 3.4rem) + env(safe-area-inset-bottom)); max-width: 36rem; pointer-events: none; transition: opacity 0.9s, transform 0.9s; }
+#app[data-state='idle'] .intro :is(button, label) { pointer-events: auto; }
+#app[data-state='idle']:not(.roam) canvas { cursor: pointer; }
 .intro h1 { margin: 0; font: 500 clamp(2.6rem, 12.4vw, 5.6rem) / 0.95 'Brygada 1918', Georgia, serif; letter-spacing: -0.015em; white-space: nowrap; }
 .place { margin: 0.7rem 0 0; color: var(--gold); font-size: clamp(0.95rem, 1.6vw, 1.1rem); }
 .lede { margin: 0.7rem 0 1.25rem; max-width: 33rem; font-size: clamp(1rem, 1.7vw, 1.13rem); line-height: 1.5; }

@@ -3,16 +3,16 @@
 //     pnpm build && node tools/video/film.mjs <medley.wav> <out dir>
 //
 // Needs Chrome and ffmpeg. Writes dancing-lights-90s.mp4 and .jpg, which are kept in public/, and dancing-lights-90s-master.mp4
-// for uploads. cut.json lists the pieces in beats of their section; tools/music/show.py reads the same file for the sound. The
-// first frame alone is the thumbnail, so that players and feeds show the car.
+// for uploads. The show is the page's own ninety seconds (src/show/cut.json). The first frame alone is the thumbnail, so that
+// players and feeds show the car.
 import { execFileSync, spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, statSync, writeSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', LINK = 'https://jakozaur.github.io/advent-of-slop-24-dancing-lights/';
-const [wav, out] = process.argv.slice(2), here = import.meta.dirname, dist = resolve(here, '../../dist'), cut = JSON.parse(readFileSync(join(here, 'cut.json'), 'utf8'));
+const [wav, out] = process.argv.slice(2), dist = resolve(import.meta.dirname, '../../dist');
 if (!wav || !out) throw new Error('usage: node film.mjs <medley.wav> <out dir>');
 if (!existsSync(join(dist, 'index.html'))) throw new Error(`${dist} is empty: run pnpm build first`);
 mkdirSync(out, { recursive: true }); const raw = join(out, 'film.h264'), sink = openSync(raw, 'w');
@@ -36,17 +36,15 @@ const { targetId } = await send('Target.createTarget', { url: 'about:blank' }), 
 const run = async (f, ...args) => { const r = await send('Runtime.evaluate', { expression: `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true }, sessionId); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
 
 /** In the page. Drawn at 2880 by 1620 and scaled down, which keeps the small lamps from shimmering. */
-async function film(cut, link) {
-  const W = 1920, H = 1080, FPS = 60, clock = window.engine.clock, at = (s) => { const [id, b] = s.split(' '); return clock.time(id, Number(b)); };
+async function film(link) {
+  const W = 1920, H = 1080, FPS = 60, { cut, clock } = window.engine, title = cut.find(clock.time('epilog', 8)), ease = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
   const scene = document.querySelector('canvas'), page = new OffscreenCanvas(W, H), g = page.getContext('2d', { alpha: false }); g.imageSmoothingQuality = 'high'; await Promise.all(['500 96px "Brygada 1918"', '400 34px Lato'].map((f) => document.fonts.load(f, 'Dancing lights')));
-  let T0 = 0; const pieces = cut.pieces.map((p) => { const a = at(p.from), z = p.to ? at(p.to) : a + cut.length - T0, q = { a, T0 }; T0 += z - a; return q; }), last = pieces.at(-1), title = last.T0 + at(cut.title) - last.a, ease = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
   const parts = []; let failed = null, posted = Promise.resolve(); const post = () => { const body = new Blob(parts.splice(0)); posted = posted.then(() => fetch('/', { method: 'POST', body })); return posted; };
   const enc = new VideoEncoder({ output: (c) => { const u = new Uint8Array(c.byteLength); c.copyTo(u); parts.push(u); }, error: (e) => { failed = e; } });
   enc.configure({ codec: 'avc1.640033', width: W, height: H, bitrate: 120e6, framerate: FPS, avc: { format: 'annexb' } });
-  for (let i = 0; i < cut.length * FPS; i++) {
-    const T = i / FPS; let k = pieces.length - 1; while (T < pieces[k].T0 - 1e-6) k--;
-    window.draw(i ? pieces[k].a + T - pieces[k].T0 : at(cut.thumbnail)); g.drawImage(scene, 0, 0, W, H);
-    const on = ease((T - title) / 0.8), dark = ease((T - cut.length + 1) / 0.9);
+  for (let i = 0; i < cut.end * FPS; i++) {
+    const T = i / FPS; window.draw(i ? cut.show(T) : cut.poster); g.drawImage(scene, 0, 0, W, H);
+    const on = ease((T - title) / 0.8), dark = ease((T - cut.end + 1) / 0.9);
     if (on) {
       g.globalAlpha = on; const s = g.createLinearGradient(0, H * 0.62, 0, H); s.addColorStop(0, 'rgb(8 10 20 / 0)'); s.addColorStop(0.55, 'rgb(8 10 20 / .72)'); s.addColorStop(1, 'rgb(8 10 20 / .9)'); g.fillStyle = s; g.fillRect(0, H * 0.62, W, H);
       g.textAlign = 'center'; g.fillStyle = '#fff3dc'; g.font = '500 96px "Brygada 1918"'; g.fillText('Dancing lights', W / 2, 936); g.fillStyle = '#ffc56b'; g.font = '400 34px Lato'; g.fillText(link.replace(/^https:\/\/|\/$/g, ''), W / 2, 1000); g.globalAlpha = 1;
@@ -55,12 +53,12 @@ async function film(cut, link) {
     const f = new VideoFrame(page, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) }); enc.encode(f, { keyFrame: i < 2 || i % FPS === 0 }); f.close(); if (failed) throw failed;
     while (enc.encodeQueueSize > 4) await new Promise((r) => setTimeout(r, 1)); if (i % 120 === 119) await post();
   }
-  await enc.flush(); await post(); return pieces.length;
+  await enc.flush(); await post();
 }
 try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1.5, mobile: false }, sessionId); await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?still&clean&tier=0` }, sessionId);
   for (let n = 0; (await run(() => document.title)) !== 'ready'; n++) { if (n > 240) throw new Error('the page did not get ready within a minute'); await new Promise((r) => setTimeout(r, 250)); }
-  const t = Date.now(); await run(film, cut, LINK); console.log(`drawn in ${((Date.now() - t) / 1000).toFixed(0)} s`);
+  const t = Date.now(); await run(film, LINK); console.log(`drawn in ${((Date.now() - t) / 1000).toFixed(0)} s`);
 } finally { ws.close(); chrome.removeAllListeners('exit'); chrome.kill(); server.close(); }
 await new Promise((r) => setTimeout(r, 500)); rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 

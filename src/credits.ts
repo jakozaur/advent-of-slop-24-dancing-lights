@@ -16,7 +16,7 @@ export const CREDITS = `
 <h3>What is danced</h3>
 <ul>
 <li>Four traditional carols set as four of the five national dances (the mazur is missing): ${a('https://pl.wikipedia.org/wiki/Lulaj%C5%BCe,_Jezuniu', 'Lulajże, Jezuniu')} as a kujawiak, ${a('https://pl.wikipedia.org/wiki/Przybie%C5%BCeli_do_Betlejem', 'Przybieżeli do Betlejem')} as a krakowiak, ${a('https://pl.wikipedia.org/wiki/Dzisiaj_w_Betlejem', 'Dzisiaj w Betlejem')} as an oberek, and ${a('https://pl.wikipedia.org/wiki/Pie%C5%9B%C5%84_o_Narodzeniu_Pa%C5%84skim', 'Bóg się rodzi')}, whose tune is a polonaise. The windows of the castle play the tune: low notes low on the wall.</li>
-<li>The dancers wear the dress of Kujawy, Kraków and Łowicz, and for the polonaise a nobleman's kontusz. On the walls: lace, paper cuttings, striped wool, the kontusz sash, stained glass. ${a('https://en.wikipedia.org/wiki/Bielsko', 'Bielsko')} was a town of cloth makers. The car is a ${a('https://en.wikipedia.org/wiki/Fiat_126', 'Fiat 126p, the Maluch')}, built here from 1973 to 2000.</li>
+<li>The dancers wear the dress of Kujawy, Kraków and Łowicz, and for the polonaise a nobleman's kontusz. On the walls: lace, paper cuttings, striped wool, stained glass. ${a('https://en.wikipedia.org/wiki/Bielsko', 'Bielsko')} was a town of cloth makers. The car is a ${a('https://en.wikipedia.org/wiki/Fiat_126', 'Fiat 126p, the Maluch')}, built here from 1973 to 2000.</li>
 </ul>
 <h3>Sources</h3>
 <ul>

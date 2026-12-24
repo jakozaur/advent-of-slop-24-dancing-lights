@@ -1,7 +1,6 @@
 {
   "length": 90,
   "thumbnail": "krakowiak 20.5",
-  "title": "epilog 8",
   "pieces": [
     { "from": "prolog 2", "to": "kujawiak 12", "join": "swell" },
     { "from": "kujawiak 60", "to": "krakowiak 12", "join": "claps" },

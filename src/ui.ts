@@ -7,7 +7,7 @@ export const ACTS: Act[] = [
   { id: 'kujawiak', short: 'Kujawiak', title: 'I. Kujawiak', carol: 'Lulajże, Jezuniu', line: 'A lullaby. Candles are lit from hand to hand, and the castle is woven in light: this was a town of weavers.' },
   { id: 'krakowiak', short: 'Krakowiak', title: 'II. Krakowiak', carol: 'Przybieżeli do Betlejem', line: 'Flowered skirts, peacock feathers, and a Maluch bringing the tree. The little Fiat was built in this town.' },
   { id: 'oberek', short: 'Oberek', title: 'III. Oberek', carol: 'Dzisiaj w Betlejem', line: 'Striped wool from Łowicz. One full turn in every bar, faster and faster.' },
-  { id: 'polonez', short: 'Polonez', title: 'IV. Polonez', carol: 'Bóg się rodzi', line: 'A carol to the tune of a polonaise. The couples walk down from the castle gate.' },
+  { id: 'polonez', short: 'Polonez', title: 'IV. Polonez', carol: 'Bóg się rodzi', line: 'A carol to the tune of a polonaise. The drones gather into a star, and it begins to snow.' },
   { id: 'epilog', short: 'Snow', title: '', carol: '', line: '' },
 ];
 export const SEATS = [
@@ -30,12 +30,12 @@ export interface Hooks {
 }
 
 export class UI {
-  readonly root = document.querySelector<HTMLElement>('#app')!; readonly canvas = document.createElement('canvas'); readonly star: HTMLButtonElement;
+  readonly root = document.querySelector<HTMLElement>('#app')!; readonly canvas = document.createElement('canvas'); private ghost = document.createElement('canvas'); readonly star: HTMLButtonElement;
   private el: Record<string, HTMLElement> = {}; private range!: HTMLInputElement; private segs: HTMLElement[] = []; private spans: [number, number][] = []; private quietAt = 0; private toastTimer = 0; private actShown = ''; private open: string | null = null; private back: HTMLElement | null = null; private onBar = false; private waited = '';
 
   constructor(private h: Hooks, private maxWords: number) {
     if (!this.root) throw new Error('page: #app is missing from index.html');
-    this.canvas.tabIndex = 0; this.canvas.setAttribute('aria-label', 'Three-dimensional view of plac Chrobrego in Bielsko-Biała, with the castle, the Christmas tree, dancers and a crowd. Drag to look round.'); this.canvas.setAttribute('role', 'img'); this.root.append(this.canvas);
+    this.canvas.tabIndex = 0; this.canvas.setAttribute('aria-label', 'Three-dimensional view of plac Chrobrego in Bielsko-Biała, with the castle, the Christmas tree, dancers and a crowd. Drag to look round.'); this.canvas.setAttribute('role', 'img'); this.ghost.className = 'ghost'; this.ghost.hidden = true; this.root.append(this.canvas, this.ghost);
     const box = document.createElement('div'); box.innerHTML = `
 <div class="shade"></div>
 <section class="intro" data-r="intro">
@@ -43,7 +43,7 @@ export class UI {
   <p class="place">Plac Chrobrego, Bielsko-Biała. Christmas Eve 2026, 4.24 in the afternoon.</p>
   <p class="lede">In Poland the evening begins when somebody spots the first star. Light it, and the square under the castle answers with four carols, danced by lamps, drones and people.</p>
   <div class="row"><button class="btn go" data-r="go" disabled>Light the first star</button><button class="btn" data-r="look" disabled>Look around first</button></div>
-  <p class="fine">Four minutes, with sound and quickly changing light. <label><input type="checkbox" data-calm> Calm: one slow camera, no pulsing</label></p>
+  <p class="fine">Ninety seconds, with sound and quickly changing light. <label><input type="checkbox" data-calm> Calm: one slow camera, no pulsing</label></p>
 </section>
 <button class="starhint" data-r="star" aria-label="Light the first star" hidden><span>the first star</span></button>
 <div class="act" data-r="act" aria-live="polite"></div>
@@ -88,7 +88,7 @@ export class UI {
   private clock = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   private lastT = -1;
   tick(t: number, end: number, now: number, busy: boolean): void {
-    if (Math.abs(t - this.lastT) > 0.08) { this.lastT = t; let cur = 0; this.spans.forEach(([a, b], i) => { this.segs[i]!.style.setProperty('--f', String(Math.min(1, Math.max(0, (t - a) / (b - a))))); if (t >= a) cur = i; }); this.segs.forEach((s, i) => s.classList.toggle('now', i === cur)); this.el.time!.innerHTML = `${this.clock(t)}<i> / ${this.clock(end)}</i>`; this.range.value = String(t); this.range.setAttribute('aria-valuetext', `${ACTS[cur]!.short}, ${this.clock(t)} of ${this.clock(end)}`); }
+    if (Math.abs(t - this.lastT) > 0.08 || (t === end && t !== this.lastT)) { this.lastT = t; let cur = 0; this.spans.forEach(([a, b], i) => { this.segs[i]!.style.setProperty('--f', String(Math.min(1, Math.max(0, (t - a) / (b - a))))); if (t >= a) cur = i; }); this.segs.forEach((s, i) => s.classList.toggle('now', i === cur)); this.el.time!.innerHTML = `${this.clock(t)}<i> / ${this.clock(end)}</i>`; this.range.value = String(t); this.range.setAttribute('aria-valuetext', `${ACTS[cur]!.short}, ${this.clock(t)} of ${this.clock(end)}`); }
     if (document.activeElement === document.body && this.root.dataset.state !== 'idle') this.canvas.focus({ preventScroll: true }); // the button in use went away
     this.root.classList.toggle('quiet', busy && !this.open && !(this.el.dlg as HTMLDialogElement).open && now - this.quietAt > 2600 && !this.onBar && !this.el.bar!.querySelector(':focus-visible'));
   }
@@ -105,6 +105,8 @@ export class UI {
   calm(on: boolean): void { this.root.querySelectorAll<HTMLInputElement>('[data-calm]').forEach((c) => { c.checked = on; }); }
   /** Seconds the show has been waiting for its sound, 0 for not at all. */
   waiting(s: number): void { const k = s > 8 ? 'long' : s > 1.2 ? 'yes' : ''; if (k === this.waited) return; this.waited = k; this.el.wait!.hidden = !k; this.el.silent!.hidden = k !== 'long'; }
+  /** Hold the picture just drawn and let it fade over the ones that follow. */
+  dissolve(): void { const g = this.ghost; g.getAnimations().forEach((a) => a.cancel()); g.width = this.canvas.width; g.height = this.canvas.height; g.getContext('2d')!.drawImage(this.canvas, 0, 0); g.hidden = false; g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, easing: 'ease-in-out' }).onfinish = () => { g.hidden = true; }; }
   toast(msg: string, ms = 3200): void { const e = this.el.toast!; e.textContent = msg; e.classList.add('on'); clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => e.classList.remove('on'), ms); }
   /** Something is broken: say what, and leave it on the screen. */
   fail(what: string, detail: string): void { const e = this.el.fail!; e.hidden = false; e.innerHTML = '<b></b><span></span>'; e.children[0]!.textContent = what; e.children[1]!.textContent = detail; console.error(`${what} ${detail}`); }

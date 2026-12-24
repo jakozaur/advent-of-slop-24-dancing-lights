@@ -66,14 +66,12 @@ export class Director {
     cut('epilog', 0, 5, move([1.4, 3.7, -15.6], [1.9, 3.3, -13.4], [5.4, 11.4, 52], [5, 17, 54], 58)); cut('epilog', 5, 24, move([0.6, 4.4, -22.4], [2.2, 7.6, -25.3], [4.4, 26, 60], [4.4, 26.5, 60], 69));
   }
 
-  /** `calm` holds the wide shots and never cuts closer than a section. */
-  at(t: number, calm = false): View {
+  at(t: number): View {
     const s = this.shots; let i = 0; while (i < s.length - 1 && s[i + 1]!.t0 <= t) i++;
-    if (calm) { const w = [this.wide(t)]; return w[0]!; }
     const q = s[i]!; return q.f(clamp((t - q.t0) / (q.t1 - q.t0)), this.clock.beat(this.clock.at(t).id, t), t);
   }
-  /** One slow crane move for the whole evening. */
-  wide(t: number): View { const u = t / 256, a = Math.sin(u * TAU * 1.5); return { p: [2 + 4 * a, 5.6 + 1.6 * Math.sin(u * TAU * 2), -22.5], q: [4.5, 21 + 3 * smooth(100, 230, t), 60], fov: 64, roll: 0 }; }
+  /** One slow crane move for the whole show, u from 0 to 1. */
+  wide(u: number): View { const a = Math.sin(u * TAU * 1.5); return { p: [2 + 4 * a, 5.6 + 1.6 * Math.sin(u * TAU * 2), -22.5], q: [4.5, 21 + 3 * smooth(0.39, 0.9, u), 60], fov: 64, roll: 0 }; }
   /** Shot list for the checks: is the camera ever inside something? */
   *walk(step = 0.1): Generator<{ t: number; v: View; clear: number }> { for (let t = 0; t < 257; t += step) { const v = this.at(t); yield { t, v, clear: v.p[1] - solidY(v.p[0], v.p[2]) }; } }
 }

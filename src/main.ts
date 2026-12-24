@@ -6,7 +6,7 @@ import '@fontsource/lobster/400.css';
 import './style.css';
 
 const q = new URLSearchParams(location.search);
-/** ?still&t=90 draws single frames without the interface: this is how preview.png is made. */
+/** ?still&t=90 draws single frames without the interface, t in seconds of the whole evening: this is how preview.png is made. */
 async function still(): Promise<void> {
   const { Engine } = await import('./engine'), canvas = document.createElement('canvas'); document.querySelector('#app')!.append(canvas); document.querySelector<HTMLElement>('advent-badge')!.hidden = q.has('clean');
   const e = new Engine(canvas); await e.load(q.get('say') ?? 'Wesołych Świąt', 'Wesołych Świąt', () => undefined); e.setTier(Number(q.get('tier') ?? 1));

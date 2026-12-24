@@ -1,7 +1,7 @@
 """Dancing Lights: four Polish carols set as four national dances. Renders the soundtrack and the cue sheet.
 
-    SSO=".../Sonatina Symphonic Orchestra" python show.py <out dir>                  show.mp3 and score.json
-    SSO=".../Sonatina Symphonic Orchestra" python show.py <out dir> ../video/cut.json  medley.wav for the 90-second film
+    SSO=".../Sonatina Symphonic Orchestra" python show.py <out dir>                           score.json for the whole evening, and its sound
+    SSO=".../Sonatina Symphonic Orchestra" python show.py <out dir> ../../src/show/cut.json   medley.mp3, the ninety seconds that the page plays
 
 Melodies are traditional (public domain), checked against the notation on Polish Wikipedia:
 Lulajze, Jezuniu / Przybiezeli do Betlejem / Dzisiaj w Betlejem / Bog sie rodzi. The arrangement is new.
@@ -416,9 +416,9 @@ out = glue(out * 10 ** ((-16 - mix.meter.integrated_loudness(out)) / 20))
 for _ in range(2): out = limit(out * 10 ** ((-14 - mix.meter.integrated_loudness(out)) / 20))
 fade = int((1.6 if CUT else 3) * SR); out[-fade:] *= np.linspace(1, 0, fade)[:, None] ** 1.5
 print('LUFS', round(mix.meter.integrated_loudness(out), 1), 'peak dB', round(20 * np.log10(np.abs(out).max()), 2), 'length', round(len(out) / SR, 2))
-if CUT: sf.write(OUT + '/medley.wav', out, SR, subtype='PCM_24'); sys.exit()
-sf.write(OUT + '/show.wav', out, SR, subtype='PCM_24')
-subprocess.run(['lame', '--quiet', '--cbr', '-b', '160', '-q', '0', '-m', 'j', OUT + '/show.wav', OUT + '/show.mp3'], check=True)  # constant bit rate: seeking stays exact
+name = OUT + ('/medley' if CUT else '/show'); sf.write(name + '.wav', out, SR, subtype='PCM_24')
+subprocess.run(['lame', '--quiet', '--cbr', '-b', '160', '-q', '0', '-m', 'j', name + '.wav', name + '.mp3'], check=True)  # constant bit rate: seeking stays exact
+if CUT: sys.exit()
 
 FPS = 30; n = int(len(out) / SR * FPS); hop = SR // FPS; names = ['star', 'strings', 'lead', 'brass', 'choir', 'bass', 'chords', 'hands', 'bells', 'fx']
 env = []
